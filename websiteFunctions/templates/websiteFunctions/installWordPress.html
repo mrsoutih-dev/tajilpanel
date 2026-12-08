@@ -501,11 +501,11 @@
                         </label>
                         <div class="col-sm-6">
                             <label style="font-weight: 600; cursor: pointer;">
-                                <input type="checkbox" ng-model="cleanDirectory">
+                                <input type="checkbox" ng-model="cleanDirectory" ng-init="cleanDirectory = true">
                                 {% trans "Back up and clean this directory before installing" %}
                             </label>
                             <p class="form-text text-muted" style="margin-top: 8px;">
-                                {% trans "Select this if the directory already contains files. Existing files will be moved to a private backup outside the public website directory. The .well-known certificate folder and recognized Apache Backend rules are preserved. If installation fails, TajilPanel will try to restore the files." %}
+                                {% trans "This is selected by default. Existing files will be moved to a private backup outside the public website directory before installation. The .well-known certificate folder and recognized Apache Backend rules are preserved. If installation fails, TajilPanel will try to restore the files. Uncheck to keep existing files in place." %}
                             </p>
                         </div>
                     </div>
