@@ -862,7 +862,7 @@ class ApplicationInstaller(multi.Thread):
             ## Open Status File
 
             statusFile = open(tempStatusPath, 'w')
-            statusFile.writelines('Setting up paths,0')
+            statusFile.writelines('Checking website files,10')
             statusFile.close()
 
             #### Before installing wordpress change php to 8.0
@@ -922,11 +922,21 @@ class ApplicationInstaller(multi.Thread):
             if website.package.dataBases <= website.databases_set.all().count():
                 raise BaseException('Maximum database limit reached for this website.')
 
+            apacheBackendEnabled = str(
+                self.extraArgs.get('apacheBackend', 0)
+            ).strip().lower() in ('1', 'true', 'yes', 'on')
+            apacheConfigPath = os.path.join(
+                ApacheVhost.configBasePath, domainName + '.conf'
+            )
+            if os.path.isfile(apacheConfigPath):
+                apacheBackendEnabled = True
+
             relativePath = self.extraArgs.get('path', '') if home == '0' else ''
             finalPath = build_wordpress_install_path(documentRoot, relativePath)
             documentRoot = os.path.realpath(documentRoot)
             if os.path.lexists(finalPath):
-                if not wordpress_directory_allows_install(finalPath):
+                if not wordpress_directory_allows_install(
+                        finalPath, apache_backend=apacheBackendEnabled):
                     raise BaseException(
                         'The selected document root already contains files. Choose an empty folder.'
                     )
@@ -985,7 +995,8 @@ class ApplicationInstaller(multi.Thread):
                     str(mkdir_output or '')[:500]
                 )
 
-            if not wordpress_directory_allows_install(finalPath):
+            if not wordpress_directory_allows_install(
+                    finalPath, apache_backend=apacheBackendEnabled):
                 raise BaseException(
                     'The selected document root already contains files. Choose an empty folder.'
                 )
@@ -1077,26 +1088,6 @@ class ApplicationInstaller(multi.Thread):
                     'Could not configure WordPress rewrite rules: %s' % str(result)[:500]
                 )
 
-            apacheBackendEnabled = str(
-                self.extraArgs.get('apacheBackend', 0)
-            ).strip() == '1'
-            apacheConfigPath = os.path.join(
-                ApacheVhost.configBasePath, domainName + '.conf'
-            )
-            if os.path.isfile(apacheConfigPath):
-                apacheBackendEnabled = True
-
-            liteSpeedCacheValue = self.extraArgs.get('liteSpeedCache')
-            if liteSpeedCacheValue is None:
-                liteSpeedCacheEnabled = not apacheBackendEnabled
-            else:
-                liteSpeedCacheEnabled = str(liteSpeedCacheValue).strip().lower() in (
-                    '1', 'true', 'yes', 'on'
-                )
-            if apacheBackendEnabled:
-                # Keep the Apache compatibility backend separate from LiteSpeed Cache.
-                liteSpeedCacheEnabled = False
-
             if apacheBackendEnabled:
                 htaccessPath = os.path.join(finalPath, '.htaccess')
                 command = "printf '\\nDirectoryIndex index.php index.html\\n' >> %s" % (
@@ -1113,50 +1104,45 @@ class ApplicationInstaller(multi.Thread):
 
             ##
 
-            if liteSpeedCacheEnabled:
-                statusFile = open(tempStatusPath, 'w')
-                statusFile.writelines('Installing LSCache Plugin,80')
-                statusFile.close()
-    
-                command = f"{FinalPHPPath} -d error_reporting=0 /usr/bin/wp plugin install litespeed-cache --allow-root --path=" + finalPath
-                result = ProcessUtilities.outputExecutioner(command, externalApp)
-    
-                if os.path.exists(ProcessUtilities.debugPath):
-                    logging.writeToFile(str(result))
-    
-                if result.find('Success:') == -1:
-                    raise BaseException(result)
-    
-                statusFile = open(tempStatusPath, 'w')
-                statusFile.writelines('Activating LSCache Plugin,90')
-                statusFile.close()
-    
-                command = f"{FinalPHPPath} -d error_reporting=0 /usr/bin/wp plugin activate litespeed-cache --allow-root --path=" + finalPath
-                result = ProcessUtilities.outputExecutioner(command, externalApp)
-    
-                if os.path.exists(ProcessUtilities.debugPath):
-                    logging.writeToFile(str(result))
-    
-                if result.find('Success:') == -1:
-                    raise BaseException(result)
-    
-                statusFile = open(tempStatusPath, 'w')
-                statusFile.writelines('Enabling LiteSpeed page cache,94')
-                statusFile.close()
-    
-                command = '%s -d error_reporting=0 /usr/bin/wp litespeed-option set cache true --path=%s' % (
-                    shlex.quote(FinalPHPPath), shlex.quote(finalPath))
-                cache_enabled, cache_result = ProcessUtilities.outputExecutioner(
-                    command, externalApp, retRequired=True)
-                if not cache_enabled:
-                    logging.writeToFile(
-                        'WordPress installed, but LiteSpeed page cache could not be enabled: %s' %
-                        str(cache_result))
-    
-            else:
-                statusFile = open(tempStatusPath, 'w')
-                statusFile.writelines('LiteSpeed Cache skipped for Apache backend mode,94')
-                statusFile.close()
+            statusFile = open(tempStatusPath, 'w')
+            statusFile.writelines('Installing LSCache Plugin,80')
+            statusFile.close()
+
+            command = f"{FinalPHPPath} -d error_reporting=0 /usr/bin/wp plugin install litespeed-cache --allow-root --path=" + finalPath
+            result = ProcessUtilities.outputExecutioner(command, externalApp)
+
+            if os.path.exists(ProcessUtilities.debugPath):
+                logging.writeToFile(str(result))
+
+            if result.find('Success:') == -1:
+                raise BaseException(result)
+
+            statusFile = open(tempStatusPath, 'w')
+            statusFile.writelines('Activating LSCache Plugin,90')
+            statusFile.close()
+
+            command = f"{FinalPHPPath} -d error_reporting=0 /usr/bin/wp plugin activate litespeed-cache --allow-root --path=" + finalPath
+            result = ProcessUtilities.outputExecutioner(command, externalApp)
+
+            if os.path.exists(ProcessUtilities.debugPath):
+                logging.writeToFile(str(result))
+
+            if result.find('Success:') == -1:
+                raise BaseException(result)
+
+            statusFile = open(tempStatusPath, 'w')
+            statusFile.writelines('Enabling LiteSpeed page cache,94')
+            statusFile.close()
+
+            command = '%s -d error_reporting=0 /usr/bin/wp litespeed-option set cache true --path=%s' % (
+                shlex.quote(FinalPHPPath), shlex.quote(finalPath))
+            cache_enabled, cache_result = ProcessUtilities.outputExecutioner(
+                command, externalApp, retRequired=True)
+            if not cache_enabled:
+                logging.writeToFile(
+                    'WordPress installed, but LiteSpeed page cache could not be enabled: %s' %
+                    str(cache_result))
+
 
             ### install CyberSMTP
 

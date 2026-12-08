@@ -33,37 +33,6 @@ def normalize_apache_backend(value):
         return int(value.strip())
     raise ValueError('Invalid Apache backend selection.')
 
-def normalize_litespeed_cache(value):
-    if type(value) in (int, bool):
-        normalized = int(value)
-        if normalized in (0, 1):
-            return normalized
-    if isinstance(value, str):
-        normalized = value.strip().lower()
-        if normalized in ('1', 'true', 'yes', 'on'):
-            return 1
-        if normalized in ('0', 'false', 'no', 'off'):
-            return 0
-    raise ValueError('Invalid LiteSpeed Cache selection.')
-
-
-def apache_backend_service_available():
-    """Return true only when Apache is running and can accept backend traffic."""
-    try:
-        import subprocess
-        from ApachController.ApacheVhosts import ApacheVhost
-
-        result = subprocess.run(
-            ['systemctl', 'is-active', '--quiet', ApacheVhost.serviceName],
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-            timeout=5,
-            check=False,
-        )
-        return result.returncode == 0
-    except Exception:
-        return False
-
 
 def apache_backend_entitlement_error(data):
     try:

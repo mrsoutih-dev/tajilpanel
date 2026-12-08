@@ -69,8 +69,7 @@ from plogical.wordpressInstallerUtilities import (
 from websiteFunctions.wordpressEntitlements import wordpress_entitlement_required
 from websiteFunctions.apacheEntitlements import (
     apache_manager_available, apache_entitlement_required,
-    apache_backend_entitlement_error, apache_backend_service_available,
-    normalize_apache_backend, normalize_litespeed_cache,
+    apache_backend_entitlement_error, normalize_apache_backend,
 )
 
 
@@ -242,12 +241,9 @@ class WebsiteManager:
 
         test_domain_status = 1
 
-        apacheBackendEntitled = apache_manager_available()
-        apacheBackendAvailable = apacheBackendEntitled and apache_backend_service_available()
         Data = {'packageList': packagesName, "owernList": adminNames, 'WPVersions': FinalVersions,
                 'Plugins': Plugins, 'Randam_String': rnpss.lower(), 'test_domain_data': test_domain_status,
-                'apache_backend_available': apacheBackendAvailable,
-                'apache_backend_entitled': apacheBackendEntitled}
+                'apache_backend_available': apache_manager_available()}
         proc = httpProc(request, 'websiteFunctions/WPCreate.html',
                         Data, 'createDatabase')
         return proc.render()
@@ -2241,21 +2237,6 @@ Require valid-user
             entitlement_error = apache_backend_entitlement_error(data)
             if entitlement_error is not None:
                 return entitlement_error
-            apacheBackend = normalize_apache_backend((data or {}).get('apacheBackend', 0))
-            cacheValue = (data or {}).get('liteSpeedCache')
-            if cacheValue is None or cacheValue == '':
-                liteSpeedCache = 0 if apacheBackend else 1
-            else:
-                liteSpeedCache = normalize_litespeed_cache(cacheValue)
-            if apacheBackend and liteSpeedCache:
-                return JsonResponse({
-                    'status': 0,
-                    'installStatus': 0,
-                    'error_message': (
-                        'Choose one WordPress mode: OpenLiteSpeed with LiteSpeed Cache, '
-                        'or OpenLiteSpeed with the Apache compatibility backend.'
-                    ),
-                })
             currentACL = ACLManager.loadedACL(userID)
             admin = Administrator.objects.get(pk=userID)
 
@@ -2279,8 +2260,7 @@ Require valid-user
             extraArgs['websiteOwner'] = data['websiteOwner']
             extraArgs['package'] = data['package']
             extraArgs['home'] = data['home']
-            extraArgs['apacheBackend'] = apacheBackend
-            extraArgs['liteSpeedCache'] = liteSpeedCache
+            extraArgs['apacheBackend'] = normalize_apache_backend(data.get('apacheBackend', 0))
             try:
                 extraArgs['path'] = data['path']
                 if extraArgs['path'] == '':

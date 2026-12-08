@@ -2204,7 +2204,7 @@ log_function_start "Post_Install_Display_Final_Info"
 log_info "Preparing final installation information"
 Elapsed_Time="$((Time_Count / 3600)) hrs $(((SECONDS / 60) % 60)) min $((Time_Count % 60)) sec"
 echo "###################################################################"
-echo "                TajilPanel Successfully Installed"
+echo "                CyberPanel Successfully Installed                  "
 echo "                                                                   "
 echo "                Current Disk usage : $(df -h | awk '$NF=="/"{printf "%d/%dGB (%s)\n", $3,$2,$5}')                        "
 echo "                                                                   "
@@ -2212,21 +2212,31 @@ echo "                Current RAM  usage : $(free -m | awk 'NR==2{printf "%s/%sM
 echo "                                                                   "
 echo "                Installation time  : $Elapsed_Time                 "
 echo "                                                                   "
-echo "                Dashboard: https://tajil.com/"
-echo "                Guides: https://github.com/mrsoutih-dev/tajilpanel/tree/community-free-addons/guides"
-echo "                Project: https://github.com/mrsoutih-dev/tajilpanel"
-echo "                                                                   "
+echo "                Visit: https://$Server_IP:8090                     "
 echo "                Panel username: admin                              "
 if [[ "$Custom_Pass" = "True" ]]; then
 echo "                Panel password: *****                              "
 else
 echo "                Panel password: $Admin_Pass                        "
 fi
+#echo "                Visit: https://$Server_IP:7080                     "
+#echo "                WebAdmin console username: admin                   "
+#echo "                WebAdmin console password: $Webadmin_Pass          "
+#echo "                                                                   "
 echo "                                                                   "
-echo "             Manage your hosting through the TajilPanel dashboard."
+echo -e "             Run \e[31mcyberpanel help\e[39m to get FAQ info"
+echo -e "             Run \e[31mcyberpanel upgrade\e[39m to upgrade it to latest version."
+echo -e "             Run \e[31mcyberpanel utility\e[39m to access some handy tools ."
 echo "                                                                   "
-echo "                TajilPanel is ready."
+echo "              Website : https://www.cyberpanel.net                 "
+echo "              Forums  : https://forums.cyberpanel.net              "
+echo "              Wikipage: https://cyberpanel.net/KnowledgeBase/                "
+echo "              Docs    : https://cyberpanel.net/docs/               "
+echo "                                                                   "
+echo -e "            Enjoy your accelerated Internet by                  "
+echo -e "                CyberPanel & $Word 				                     "
 echo "###################################################################"
+
 if [[ "$Server_Provider" != "Undefined" ]]; then
   echo -e "\033[0;32m$Server_Provider\033[39m detected..."
   echo -e "This provider has a \e[31mnetwork-level firewall\033[39m"
@@ -2234,7 +2244,7 @@ else
   echo -e "If your provider has a \e[31mnetwork-level firewall\033[39m"
 fi
 echo -e "Please make sure you have opened following port for both in/out:"
-echo -e "\033[0;32mTCP: 8090\033[39m for TajilPanel"
+echo -e "\033[0;32mTCP: 8090\033[39m for CyberPanel"
 echo -e "\033[0;32mTCP: 80\033[39m, \033[0;32mTCP: 443\033[39m and \033[0;32mUDP: 443\033[39m for webserver"
 echo -e "\033[0;32mTCP: 21\033[39m and \033[0;32mTCP: 40110-40210\033[39m for FTP"
 echo -e "\033[0;32mTCP: 25\033[39m, \033[0;32mTCP: 587\033[39m, \033[0;32mTCP: 465\033[39m, \033[0;32mTCP: 110\033[39m, \033[0;32mTCP: 143\033[39m and \033[0;32mTCP: 993\033[39m for mail service"
@@ -2554,15 +2564,9 @@ if [[ ! -f /usr/bin/cyberpanel_utility ]]; then
   chmod 700 /usr/bin/cyberpanel_utility
 fi
 
-rm -f /etc/profile.d/cyberpanel.sh
-if curl --fail --silent --show-error --location --retry 3 --connect-timeout 10 \
-  --output /etc/profile.d/tajilpanel.sh \
-  "https://raw.githubusercontent.com/mrsoutih-dev/tajilpanel/community-free-addons/tajilpanel-motd.sh"; then
-  chmod 644 /etc/profile.d/tajilpanel.sh
-else
-  rm -f /etc/profile.d/tajilpanel.sh
-  echo "Warning: TajilPanel SSH login banner could not be downloaded."
-fi
+rm -rf /etc/profile.d/cyberpanel*
+curl --silent -o /etc/profile.d/cyberpanel.sh https://cyberpanel.sh/?banner 2>/dev/null
+chmod 700 /etc/profile.d/cyberpanel.sh
 echo "$Admin_Pass" > /etc/cyberpanel/adminPass
 chmod 600 /etc/cyberpanel/adminPass
 /usr/local/CyberPanel/bin/python /usr/local/CyberCP/plogical/adminPass.py --password "$Admin_Pass"

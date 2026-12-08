@@ -1,6 +1,6 @@
 {% extends "baseTemplate/index.html" %}
 {% load static %}
-{% block module_scripts %}<script defer src="{% static 'websiteFunctions/websiteFunctions.js' %}?v={{ CP_VERSION }}-community-2"></script>{% endblock %}
+{% block module_scripts %}<script defer src="{% static 'websiteFunctions/websiteFunctions.js' %}?v={{ CP_VERSION }}-community-1"></script>{% endblock %}
 {% load i18n %}
 {% load static %}
 {% block title %}{% trans "Deploy WordPress - TajilPanel" %}{% endblock %}
@@ -171,29 +171,6 @@
     /* Form Styles */
     .form-section {
         margin-bottom: 30px;
-    }
-
-    .wp-server-mode-list { display: grid; gap: 12px; }
-    .wp-server-mode-option {
-        display: flex; align-items: flex-start; gap: 12px; margin: 0; padding: 16px;
-        border: 1px solid var(--border-color, #e2e8f0); border-radius: 10px; cursor: pointer;
-        transition: border-color 0.2s ease, background 0.2s ease;
-    }
-    .wp-server-mode-option:hover {
-        border-color: var(--accent-color, #5856d6); background: var(--bg-hover, #f8f9ff);
-    }
-    .wp-server-mode-option input {
-        margin-top: 4px; accent-color: var(--accent-color, #5856d6); flex-shrink: 0;
-    }
-    .wp-server-mode-option strong {
-        display: block; color: var(--text-heading, #2f3640);
-    }
-    .wp-server-mode-option p {
-        margin: 5px 0 0; color: var(--text-secondary, #64748b); font-size: 13px; line-height: 1.6;
-    }
-    .wp-server-mode-note {
-        padding: 12px 14px; border-radius: 8px; background: var(--bg-hover, #f8f9ff);
-        color: var(--text-secondary, #64748b);
     }
     
     .form-section-title {
@@ -760,49 +737,44 @@
                         </div>
                     </div>
 
-                    <!-- Web server and cache mode -->
+                    <!-- Additional Features -->
                     <div class="form-section">
                         <h4 class="form-section-title">
-                            <i class="fas fa-server"></i>
-                            {% trans "Website Server Mode" %}
+                            <i class="fas fa-star"></i>
+                            {% trans "Additional Features" %}
                         </h4>
-                        <p class="help-text" style="margin: -8px 0 16px;">
-                            {% trans "Choose one mode. OpenLiteSpeed handles public traffic; Apache, when selected, runs as an internal compatibility backend. LiteSpeed Cache and Apache Backend are kept separate." %}
-                        </p>
-
-                        <div class="wp-server-mode-list">
-                            <label class="wp-server-mode-option">
-                                <input type="radio" name="wordpressServerMode" ng-model="wordpressServerMode" value="litespeed" required>
-                                <span>
-                                    <strong>{% trans "OpenLiteSpeed with LiteSpeed Cache" %}</strong>
-                                    <p>{% trans "Recommended. Uses OpenLiteSpeed and installs the LiteSpeed Cache plugin for this WordPress site." %}</p>
-                                </span>
-                            </label>
-
-                            {% if apache_backend_available %}
-                                <label class="wp-server-mode-option">
-                                    <input type="radio" name="wordpressServerMode" ng-model="wordpressServerMode" value="apache" required>
-                                    <span>
-                                        <strong>{% trans "Apache compatibility backend" %}</strong>
-                                        <p>{% trans "OpenLiteSpeed remains the public-facing server and forwards this site to Apache internally. LiteSpeed Cache is skipped in this mode." %}</p>
+                        
+                        <div class="form-group">
+                            <div class="switch-group">
+                                {% if apache_backend_available %}
+                                    <label class="switch">
+                                        <input ng-model="apacheBackend" type="checkbox">
+                                        <span class="slider"></span>
+                                    </label>
+                                    <span class="switch-label">
+                                        {% trans "Enable Apache Backend" %}
+                                        <p class="help-text" style="margin: 5px 0 0 0;">
+                                            <i class="fas fa-server"></i>
+                                            {% trans "OpenLiteSpeed + Apache for enhanced compatibility" %}
+                                        </p>
                                     </span>
-                                </label>
-                            {% elif apache_backend_entitled %}
-                                <div class="wp-server-mode-note">
-                                    {% trans "Apache access is enabled, but the Apache service is not running. Install or start it in Apache Manager before selecting this mode." %}
-                                </div>
-                            {% else %}
-                                <div class="wp-server-mode-note">
-                                    <strong>{% trans "Apache compatibility backend" %}</strong>
-                                    <span class="premium-badge">
-                                        <i class="fas fa-crown"></i>
-                                        {% trans "Premium" %}
+                                {% else %}
+                                    <label class="switch" style="opacity: 0.5;">
+                                        <input type="checkbox" disabled>
+                                        <span class="slider"></span>
+                                    </label>
+                                    <span class="switch-label">
+                                        {% trans "Apache Backend" %}
+                                        <span class="premium-badge">
+                                            <i class="fas fa-crown"></i>
+                                            {% trans "Premium" %}
+                                        </span>
+                                        <a href="https://cyberpanel.net/KnowledgeBase/home/deploy-a-wordpress-on-cyberpanel/" target="_blank" style="margin-left: 10px;">
+                                            <i class="fas fa-external-link-alt"></i>
+                                        </a>
                                     </span>
-                                    <a href="https://github.com/mrsoutih-dev/tajilpanel/tree/community-free-addons/guides" target="_blank" rel="noopener">
-                                        {% trans "TajilPanel guides" %}
-                                    </a>
-                                </div>
-                            {% endif %}
+                                {% endif %}
+                            </div>
                         </div>
                     </div>
 

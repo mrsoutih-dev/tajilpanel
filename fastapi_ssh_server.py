@@ -4,6 +4,7 @@ import fcntl
 import tempfile
 import os
 import stat
+import json
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect, Query
 from fastapi.middleware.cors import CORSMiddleware
 import paramiko  # For key generation and manipulation
@@ -332,9 +333,38 @@ async def websocket_endpoint(websocket: WebSocket, token: str = Query(None), ssh
         async def ws_to_ssh():
             try:
                 while True:
-                    data = await websocket.receive_bytes()
-                    # Decode bytes to str before writing to SSH stdin
-                    process.stdin.write(data.decode('utf-8', errors='replace'))
+                    message = await websocket.receive()
+                    if message.get("type") == "websocket.disconnect":
+                        raise WebSocketDisconnect(message.get("code", 1000))
+
+                    data = message.get("bytes")
+                    if data is not None:
+                        process.stdin.write(data.decode('utf-8', errors='replace'))
+                        continue
+
+                    text = message.get("text")
+                    if text is None:
+                        continue
+
+                    try:
+                        control_message = json.loads(text)
+                    except (TypeError, ValueError):
+                        control_message = None
+
+                    if isinstance(control_message, dict) and "resize" in control_message:
+                        resize = control_message.get("resize")
+                        if not isinstance(resize, dict):
+                            continue
+                        cols = resize.get("cols")
+                        rows = resize.get("rows")
+                        if (isinstance(cols, bool) or not isinstance(cols, int)
+                                or isinstance(rows, bool) or not isinstance(rows, int)
+                                or not 1 <= cols <= 500 or not 1 <= rows <= 500):
+                            continue
+                        process.change_terminal_size(cols, rows)
+                        continue
+
+                    process.stdin.write(text)
             except WebSocketDisconnect:
                 process.stdin.close()
 

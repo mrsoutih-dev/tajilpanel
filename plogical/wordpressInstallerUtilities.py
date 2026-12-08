@@ -156,21 +156,65 @@ def build_wordpress_install_path(document_root, relative_path=''):
     return target.rstrip('/') + '/'
 
 
-def wordpress_directory_allows_install(path):
-    """Allow only an empty folder or CyberPanel's common placeholder page."""
+def _is_apache_backend_rewrite_file(path):
+    """Recognize only the proxy rules generated for Apache Backend sites."""
+    if os.path.islink(path) or not os.path.isfile(path):
+        return False
+    try:
+        if os.path.getsize(path) > 8192:
+            return False
+        with open(path, 'r', encoding='utf-8', errors='strict') as rewrite_file:
+            lines = [
+                re.sub(r'\s+', ' ', line.strip())
+                for line in rewrite_file
+                if line.strip() and not line.lstrip().startswith('#')
+            ]
+    except (OSError, UnicodeError):
+        return False
+
+    allowed_rules = (
+        re.compile(r'^rewriteengine on$', re.IGNORECASE),
+        re.compile(r'^rewritecond %\{https\} (?:off|on|!=on)$', re.IGNORECASE),
+        re.compile(
+            r'^rewriterule \^\(\.\*\)\$ http://apachebackend/\$1 \[p(?:,l)?\]$',
+            re.IGNORECASE,
+        ),
+        re.compile(
+            r'^rewriterule \^\(\.\*\)\$ https?://proxyapachebackendssl/\$1 '
+            r'\[p(?:,l)?\]$',
+            re.IGNORECASE,
+        ),
+    )
+    return bool(lines) and any(
+        rule.fullmatch(line) for line in lines for rule in allowed_rules
+    ) and all(
+        any(rule.fullmatch(line) for rule in allowed_rules) for line in lines
+    )
+
+
+def wordpress_directory_allows_install(path, apache_backend=False):
+    """Allow a new install beside known panel placeholders and Apache rules."""
     if os.path.islink(path) or not os.path.isdir(path):
         return False
     try:
         entries = os.listdir(path)
     except OSError:
         return False
-    if not entries:
-        return True
-    return (
-        entries == ['index.html']
-        and not os.path.islink(os.path.join(path, 'index.html'))
-        and os.path.isfile(os.path.join(path, 'index.html'))
-    )
+
+    for entry in entries:
+        entry_path = os.path.join(path, entry)
+        if entry == 'index.html':
+            if os.path.islink(entry_path) or not os.path.isfile(entry_path):
+                return False
+        elif entry == '.well-known':
+            if os.path.islink(entry_path) or not os.path.isdir(entry_path):
+                return False
+        elif entry == '.htaccess' and apache_backend:
+            if not _is_apache_backend_rewrite_file(entry_path):
+                return False
+        else:
+            return False
+    return True
 
 
 def cleanup_wordpress_install_path(document_root, install_path,
@@ -256,7 +300,7 @@ def directory_allows_install(command_succeeded, output, maximum_entries=3):
 
 
 def build_wordpress_core_install_command(version, destination, php_binary):
-    """Download, extract, and checksum a selected WordPress release."""
+    """Download, conflict-check, extract, and checksum a WordPress release."""
     version = str(version).strip()
     if WORDPRESS_VERSION.fullmatch(version) is None:
         raise ValueError('Invalid WordPress version selected.')
@@ -266,20 +310,38 @@ def build_wordpress_core_install_command(version, destination, php_binary):
     destination = shlex.quote(destination)
 
     return (
+        "destination=%s; php_binary=%s; "
         "archive=$(mktemp /tmp/cyberpanel-wordpress.XXXXXX.tar.gz) || exit 1; "
-        "trap 'rm -f \"$archive\"' EXIT; "
+        "members=$(mktemp /tmp/cyberpanel-wordpress-members.XXXXXX) || exit 1; "
+        "trap 'rm -f \"$archive\" \"$members\"' EXIT; "
         "curl -fsSL --retry 3 --connect-timeout 20 %s -o \"$archive\" && "
-        "tar -xzf \"$archive\" --strip-components=1 --no-same-owner "
-        "--no-same-permissions -C %s && "
-        "%s -d error_reporting=0 /usr/bin/wp core verify-checksums "
-        "--version=%s --path=%s && "
+        "tar -tzf \"$archive\" > \"$members\" && "
+        "while IFS= read -r member || [ -n \"$member\" ]; do "
+        "case \"$member\" in wordpress/*) relative=${member#wordpress/} ;; "
+        "*) printf 'Invalid WordPress archive path: %%s\\n' \"$member\"; exit 1 ;; esac; "
+        "[ -n \"$relative\" ] || continue; "
+        "case \"/$relative/\" in *'/../'*|*'/./'*) "
+        "printf 'Unsafe WordPress archive path: %%s\\n' \"$relative\"; exit 1 ;; esac; "
+        "case \"$relative\" in */) "
+        "relative=${relative%%/}; "
+        "if [ -e \"$destination/$relative\" ] || [ -L \"$destination/$relative\" ]; then "
+        "if [ -d \"$destination/$relative\" ] && [ ! -L \"$destination/$relative\" ]; "
+        "then continue; else printf 'WordPress path conflicts with existing content: %%s\\n' "
+        "\"$relative\"; exit 1; fi; fi ;; "
+        "*) if [ -e \"$destination/$relative\" ] || [ -L \"$destination/$relative\" ]; "
+        "then printf 'WordPress path conflicts with existing content: %%s\\n' \"$relative\"; "
+        "exit 1; fi ;; esac; "
+        "done < \"$members\" && "
+        "tar --keep-old-files -xzf \"$archive\" --strip-components=1 --no-same-owner "
+        "--no-same-permissions -C \"$destination\" && "
+        "$php_binary -d error_reporting=0 /usr/bin/wp core verify-checksums "
+        "--version=%s --path=\"$destination\" && "
         "echo 'Success: WordPress downloaded and verified.'"
     ) % (
-        shlex.quote(archive_url),
         destination,
         php_binary,
+        shlex.quote(archive_url),
         shlex.quote(version),
-        destination,
     )
 
 
