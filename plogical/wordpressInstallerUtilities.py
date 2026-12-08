@@ -303,6 +303,39 @@ def backup_and_clean_wordpress_install_path(document_root, install_path,
     return backup_path
 
 
+def restore_wordpress_directory_backup(install_path, backup_path,
+                                       website_home):
+    """Restore a previously moved website directory after failed installation."""
+    if not backup_path:
+        return
+    target_argument = os.path.abspath(install_path.rstrip('/') or '/')
+    if os.path.islink(target_argument) or not os.path.isdir(target_argument):
+        raise ValueError('The WordPress document root is not safe to restore.')
+    target = os.path.realpath(target_argument)
+
+    home = os.path.realpath(website_home)
+    backup_root = os.path.join(home, '.tajilpanel-backups', 'wordpress')
+    backup_base_real = os.path.realpath(backup_root)
+    backup_argument = os.path.abspath(backup_path)
+    if os.path.islink(backup_argument):
+        raise ValueError('The WordPress backup path cannot be a symlink.')
+    backup_real = os.path.realpath(backup_argument)
+    if (os.path.dirname(backup_real) != backup_base_real
+            or not os.path.isdir(backup_real)):
+        raise ValueError('The WordPress backup path is invalid.')
+
+    for entry in os.listdir(backup_real):
+        source = os.path.join(backup_real, entry)
+        destination = os.path.join(target, entry)
+        if os.path.lexists(destination):
+            raise FileExistsError(
+                'Cannot restore %s because a file with that name remains in the document root.' % entry
+            )
+        shutil.move(source, destination)
+
+    os.rmdir(backup_real)
+
+
 def cleanup_wordpress_install_path(document_root, install_path,
                                   preexisting_entries, created_directories):
     """Remove only top-level entries absent from the pre-install snapshot."""
