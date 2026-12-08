@@ -4834,6 +4834,7 @@ context /cyberpanel_suspension_page.html {
             extraArgs['adminUser'] = data['adminUser']
             extraArgs['adminPassword'] = data['passwordByPass']
             extraArgs['adminEmail'] = data['adminEmail']
+            extraArgs['cleanDirectory'] = data.get('cleanDirectory') is True
             statusPath = create_wordpress_status_file()
             extraArgs['tempStatusPath'] = statusPath
 
@@ -4943,8 +4944,9 @@ context /cyberpanel_suspension_page.html {
                     os.unlink(statusFile)
                 except OSError:
                     pass
+                successMessage = lastLine.rsplit('[200]', 1)[0].strip()
                 data_ret = {'abort': 1, 'installStatus': 1, 'installationProgress': "100",
-                            'currentStatus': 'Successfully Installed.'}
+                            'currentStatus': successMessage or 'Successfully Installed.'}
                 json_data = json.dumps(data_ret)
                 return HttpResponse(json_data)
             elif lastLine.find('[404]') > -1:

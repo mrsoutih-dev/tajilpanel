@@ -36,6 +36,7 @@ from plogical.wordpressInstallerUtilities import (
     build_wordpress_site_install_command,
     build_wordpress_core_install_command,
     build_wordpress_install_path,
+    backup_and_clean_wordpress_install_path,
     cleanup_wordpress_install_path,
     create_wordpress_status_file,
     directory_allows_install,
@@ -44,6 +45,7 @@ from plogical.wordpressInstallerUtilities import (
     wordpress_certificate_is_current,
     wordpress_directory_allows_install,
     wordpress_php_change_required,
+    restore_wordpress_directory_backup,
 )
 from plogical.appDeployment import (
     AppDeploymentError,
@@ -819,6 +821,8 @@ class ApplicationInstaller(multi.Thread):
         dbPassword = None
         finalPath = None
         documentRoot = None
+        websiteHome = None
+        backupPath = None
         createdDirectoryPaths = []
         preexistingEntries = None
         try:
@@ -919,6 +923,7 @@ class ApplicationInstaller(multi.Thread):
 
             externalApp = website.externalApp
             self.masterDomain = website.domain
+            websiteHome = '/home/%s' % website.domain
             if website.package.dataBases <= website.databases_set.all().count():
                 raise BaseException('Maximum database limit reached for this website.')
 
@@ -934,13 +939,24 @@ class ApplicationInstaller(multi.Thread):
             relativePath = self.extraArgs.get('path', '') if home == '0' else ''
             finalPath = build_wordpress_install_path(documentRoot, relativePath)
             documentRoot = os.path.realpath(documentRoot)
+            cleanDirectory = self.extraArgs.get('cleanDirectory') is True
             if os.path.lexists(finalPath):
-                if not wordpress_directory_allows_install(
-                        finalPath, apache_backend=apacheBackendEnabled):
-                    raise BaseException(
-                        'The selected document root already contains files. Choose an empty folder.'
+                if cleanDirectory:
+                    with open(tempStatusPath, 'w') as statusFile:
+                        statusFile.write('Backing up and cleaning website files,15')
+                    backupPath = backup_and_clean_wordpress_install_path(
+                        documentRoot, finalPath, websiteHome,
+                        apache_backend=apacheBackendEnabled,
                     )
-                preexistingEntries = set(os.listdir(finalPath))
+                    preexistingEntries = set(os.listdir(finalPath))
+                else:
+                    if not wordpress_directory_allows_install(
+                            finalPath, apache_backend=apacheBackendEnabled):
+                        raise BaseException(
+                            'The selected document root already contains files. '
+                            'Choose an empty folder or enable the backup and clean option.'
+                        )
+                    preexistingEntries = set(os.listdir(finalPath))
             else:
                 preexistingEntries = set()
                 candidate = finalPath.rstrip('/')
@@ -1260,7 +1276,10 @@ class ApplicationInstaller(multi.Thread):
             )
 
             statusFile = open(tempStatusPath, 'w')
-            statusFile.writelines("Successfully Installed. [200]")
+            successMessage = 'Successfully Installed.'
+            if backupPath:
+                successMessage += ' Previous website files were backed up to %s.' % backupPath
+            statusFile.writelines(successMessage + ' [200]')
             statusFile.close()
             return 0
 
@@ -1293,6 +1312,22 @@ class ApplicationInstaller(multi.Thread):
                     logging.writeToFile(
                         'Could not remove the new WordPress directory: %s' %
                         redact_wordpress_error(cleanupError, dbPassword)
+                    )
+
+            if backupPath and websiteHome and finalPath:
+                try:
+                    os.makedirs(finalPath, mode=0o755, exist_ok=True)
+                    restore_wordpress_directory_backup(
+                        finalPath, backupPath, websiteHome,
+                    )
+                except BaseException as restoreError:
+                    safeBackupPath = str(backupPath)
+                    logging.writeToFile(
+                        'Could not restore previous WordPress files from %s: %s' %
+                        (safeBackupPath, redact_wordpress_error(restoreError, dbPassword))
+                    )
+                    msg = '%s Previous website files are preserved at %s.' % (
+                        msg, safeBackupPath,
                     )
 
             safe_error = redact_wordpress_error(

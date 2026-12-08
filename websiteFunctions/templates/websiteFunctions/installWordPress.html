@@ -1,6 +1,6 @@
 {% extends "baseTemplate/index.html" %}
 {% load static %}
-{% block module_scripts %}<script defer src="{% static 'websiteFunctions/websiteFunctions.js' %}?v={{ CP_VERSION }}-community-1"></script>{% endblock %}
+{% block module_scripts %}<script defer src="{% static 'websiteFunctions/websiteFunctions.js' %}?v={{ CP_VERSION }}-community-2"></script>{% endblock %}
 {% load i18n %}
 {% block title %}{% trans "Install WordPress - TajilPanel" %}{% endblock %}
 {% block content %}
@@ -491,6 +491,22 @@
                                 <i class="fas fa-info-circle"></i>
                                 {% trans "Example: blog or shop (no leading slash)" %}
                             </small>
+                        </div>
+                    </div>
+
+                    <div ng-hide="installationDetailsForm" class="form-group">
+                        <label class="col-sm-3 control-label">
+                            <i class="fas fa-broom"></i>
+                            {% trans "Existing website files" %}
+                        </label>
+                        <div class="col-sm-6">
+                            <label style="font-weight: 600; cursor: pointer;">
+                                <input type="checkbox" ng-model="cleanDirectory">
+                                {% trans "Back up and clean this directory before installing" %}
+                            </label>
+                            <p class="form-text text-muted" style="margin-top: 8px;">
+                                {% trans "Select this if the directory already contains files. Existing files will be moved to a private backup outside the public website directory. The .well-known certificate folder and recognized Apache Backend rules are preserved. If installation fails, TajilPanel will try to restore the files." %}
+                            </p>
                         </div>
                     </div>
 

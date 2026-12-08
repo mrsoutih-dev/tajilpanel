@@ -14656,6 +14656,13 @@ app.controller('installWordPressCTRL', function ($scope, $http, $timeout) {
             return;
         }
 
+        var cleanDirectory = $scope.cleanDirectory === true;
+        if (cleanDirectory && !window.confirm(
+            'Existing files in the selected website directory will be moved to a private backup before WordPress is installed. Continue?'
+        )) {
+            return;
+        }
+
         $scope.installationDetailsForm = true;
         $scope.installationProgress = false;
         $scope.installationFailed = true;
@@ -14685,7 +14692,8 @@ app.controller('installWordPressCTRL', function ($scope, $http, $timeout) {
             blogTitle: $scope.blogTitle,
             adminUser: $scope.adminUser,
             passwordByPass: $scope.adminPassword,
-            adminEmail: $scope.adminEmail
+            adminEmail: $scope.adminEmail,
+            cleanDirectory: cleanDirectory
         };
 
         var config = {

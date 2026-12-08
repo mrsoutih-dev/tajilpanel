@@ -217,6 +217,92 @@ def wordpress_directory_allows_install(path, apache_backend=False):
     return True
 
 
+def backup_and_clean_wordpress_install_path(document_root, install_path,
+                                           website_home,
+                                           apache_backend=False):
+    """Move blocking site files to a private backup outside the web root."""
+    root = os.path.realpath(document_root)
+    target_argument = os.path.abspath(install_path.rstrip('/') or '/')
+    if os.path.islink(target_argument) or not os.path.isdir(target_argument):
+        raise ValueError('The WordPress document root is not a safe directory.')
+    target = os.path.realpath(target_argument)
+    try:
+        if os.path.commonpath([root, target]) != root:
+            raise ValueError('The WordPress document root must stay inside the website.')
+    except ValueError:
+        raise ValueError('The WordPress document root must stay inside the website.')
+
+    home = os.path.realpath(website_home)
+    backup_base = os.path.join(home, '.tajilpanel-backups')
+    backup_root = os.path.join(backup_base, 'wordpress')
+    for directory in (backup_base, backup_root):
+        if os.path.islink(directory):
+            raise ValueError('The private WordPress backup directory cannot be a symlink.')
+        os.makedirs(directory, mode=0o700, exist_ok=True)
+        if os.path.islink(directory):
+            raise ValueError('The private WordPress backup directory cannot be a symlink.')
+        os.chmod(directory, 0o700)
+        real_directory = os.path.realpath(directory)
+        try:
+            if os.path.commonpath([home, real_directory]) != home:
+                raise ValueError('The WordPress backup directory must stay inside the website home.')
+        except ValueError:
+            raise ValueError('The WordPress backup directory must stay inside the website home.')
+
+    try:
+        backup_inside_document_root = (
+            os.path.commonpath([root, os.path.realpath(backup_root)]) == root
+        )
+    except ValueError:
+        backup_inside_document_root = True
+    if backup_inside_document_root:
+        raise ValueError('The WordPress backup directory must be outside the document root.')
+
+    entries_to_move = []
+    for entry in os.listdir(target):
+        entry_path = os.path.join(target, entry)
+        if entry == '.well-known' and not os.path.islink(entry_path) and os.path.isdir(entry_path):
+            continue
+        if (entry == '.htaccess' and apache_backend
+                and _is_apache_backend_rewrite_file(entry_path)):
+            continue
+        entries_to_move.append(entry)
+
+    if not entries_to_move:
+        return None
+
+    backup_name = datetime.utcnow().strftime('%Y%m%dT%H%M%SZ') + '-' + secrets.token_hex(4)
+    backup_path = os.path.join(backup_root, backup_name)
+    os.mkdir(backup_path, 0o700)
+    moved_entries = []
+    try:
+        for entry in entries_to_move:
+            shutil.move(
+                os.path.join(target, entry), os.path.join(backup_path, entry)
+            )
+            moved_entries.append(entry)
+    except BaseException as move_error:
+        # Restore anything already moved if a later entry could not be saved.
+        for entry in reversed(moved_entries):
+            source = os.path.join(backup_path, entry)
+            destination = os.path.join(target, entry)
+            if os.path.lexists(source) and not os.path.lexists(destination):
+                try:
+                    shutil.move(source, destination)
+                except OSError:
+                    pass
+        if not os.listdir(backup_path):
+            os.rmdir(backup_path)
+        else:
+            raise OSError(
+                'Could not move all existing files. Any files not restored remain safely backed up at %s. %s'
+                % (backup_path, move_error)
+            )
+        raise
+
+    return backup_path
+
+
 def cleanup_wordpress_install_path(document_root, install_path,
                                   preexisting_entries, created_directories):
     """Remove only top-level entries absent from the pre-install snapshot."""
