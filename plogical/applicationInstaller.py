@@ -36,8 +36,7 @@ from plogical.wordpressInstallerUtilities import (
     build_wordpress_site_install_command,
     build_wordpress_core_install_command,
     build_wordpress_install_path,
-    backup_and_clean_wordpress_install_path,
-    cleanup_wordpress_install_path,
+    build_wordpress_filesystem_operation_command,
     create_wordpress_status_file,
     directory_allows_install,
     redact_wordpress_error,
@@ -45,7 +44,6 @@ from plogical.wordpressInstallerUtilities import (
     wordpress_certificate_is_current,
     wordpress_directory_allows_install,
     wordpress_php_change_required,
-    restore_wordpress_directory_backup,
 )
 from plogical.appDeployment import (
     AppDeploymentError,
@@ -56,6 +54,37 @@ from plogical.appDeployment import (
 )
 from random import randint
 import hashlib
+
+
+def runWordPressFilesystemOperation(operation, arguments, siteUser=None):
+    """Run website-file operations as the site user, with a root fallback."""
+    command = build_wordpress_filesystem_operation_command(
+        operation, arguments, sys.executable,
+    )
+    if isinstance(siteUser, str) and re.fullmatch(r'[a-z_][a-z0-9_-]{0,31}', siteUser):
+        executionUsers = [siteUser, None]
+    else:
+        executionUsers = [None]
+
+    lastOutput = ''
+    for executionUser in executionUsers:
+        succeeded, output = ProcessUtilities.outputExecutioner(
+            command, executionUser, True, None, True,
+        )
+        lastOutput = str(output or '')
+        if succeeded != 1:
+            continue
+        for line in lastOutput.splitlines():
+            if line.startswith('TAJILPANEL_RESULT='):
+                result = line.split('=', 1)[1].strip()
+                return result or None
+        raise RuntimeError(
+            'The WordPress filesystem helper returned no result: %s' % lastOutput[-500:]
+        )
+
+    raise RuntimeError(
+        'Could not %s website files: %s' % (operation, lastOutput[-700:])
+    )
 
 
 class ApplicationInstaller(multi.Thread):
@@ -944,9 +973,10 @@ class ApplicationInstaller(multi.Thread):
                 if cleanDirectory:
                     with open(tempStatusPath, 'w') as statusFile:
                         statusFile.write('Backing up and cleaning website files,15')
-                    backupPath = backup_and_clean_wordpress_install_path(
-                        documentRoot, finalPath, websiteHome,
-                        apache_backend=apacheBackendEnabled,
+                    backupPath = runWordPressFilesystemOperation(
+                        'backup',
+                        [documentRoot, finalPath, websiteHome, apacheBackendEnabled],
+                        externalApp,
                     )
                     preexistingEntries = set(os.listdir(finalPath))
                 else:
@@ -1304,11 +1334,13 @@ class ApplicationInstaller(multi.Thread):
 
             if documentRoot and finalPath and preexistingEntries is not None:
                 try:
-                    cleanup_wordpress_install_path(
-                        documentRoot, finalPath, preexistingEntries,
-                        createdDirectoryPaths,
+                    runWordPressFilesystemOperation(
+                        'cleanup',
+                        [documentRoot, finalPath, sorted(preexistingEntries),
+                         createdDirectoryPaths],
+                        externalApp,
                     )
-                except OSError as cleanupError:
+                except BaseException as cleanupError:
                     logging.writeToFile(
                         'Could not remove the new WordPress directory: %s' %
                         redact_wordpress_error(cleanupError, dbPassword)
@@ -1316,9 +1348,10 @@ class ApplicationInstaller(multi.Thread):
 
             if backupPath and websiteHome and finalPath:
                 try:
-                    os.makedirs(finalPath, mode=0o755, exist_ok=True)
-                    restore_wordpress_directory_backup(
-                        finalPath, backupPath, websiteHome,
+                    runWordPressFilesystemOperation(
+                        'restore',
+                        [documentRoot, finalPath, backupPath, websiteHome],
+                        externalApp,
                     )
                 except BaseException as restoreError:
                     safeBackupPath = str(backupPath)

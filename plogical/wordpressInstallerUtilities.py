@@ -303,15 +303,24 @@ def backup_and_clean_wordpress_install_path(document_root, install_path,
     return backup_path
 
 
-def restore_wordpress_directory_backup(install_path, backup_path,
-                                       website_home):
+def restore_wordpress_directory_backup(document_root, install_path,
+                                       backup_path, website_home):
     """Restore a previously moved website directory after failed installation."""
     if not backup_path:
         return
+    root = os.path.realpath(document_root)
     target_argument = os.path.abspath(install_path.rstrip('/') or '/')
-    if os.path.islink(target_argument) or not os.path.isdir(target_argument):
+    if os.path.islink(target_argument):
         raise ValueError('The WordPress document root is not safe to restore.')
     target = os.path.realpath(target_argument)
+    try:
+        if os.path.commonpath([root, target]) != root:
+            raise ValueError('The WordPress restore path must stay inside the website.')
+    except ValueError:
+        raise ValueError('The WordPress restore path must stay inside the website.')
+    os.makedirs(target, mode=0o755, exist_ok=True)
+    if os.path.islink(target_argument) or not os.path.isdir(target_argument):
+        raise ValueError('The WordPress document root is not safe to restore.')
 
     home = os.path.realpath(website_home)
     backup_root = os.path.join(home, '.tajilpanel-backups', 'wordpress')
@@ -334,6 +343,33 @@ def restore_wordpress_directory_backup(install_path, backup_path,
         shutil.move(source, destination)
 
     os.rmdir(backup_real)
+
+
+def build_wordpress_filesystem_operation_command(operation, arguments,
+                                                python_binary):
+    """Build a quoted command for a privileged or site-user file operation."""
+    functions = {
+        'backup': 'backup_and_clean_wordpress_install_path',
+        'cleanup': 'cleanup_wordpress_install_path',
+        'restore': 'restore_wordpress_directory_backup',
+    }
+    function_name = functions.get(operation)
+    if function_name is None:
+        raise ValueError('Unknown WordPress filesystem operation.')
+
+    module_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    script = (
+        'import json,sys;sys.path.insert(0,%r);'
+        'from plogical.wordpressInstallerUtilities import %s;'
+        'result=%s(*json.loads(sys.argv[1]));'
+        'print("TAJILPANEL_RESULT="+(str(result) if result else ""))'
+    ) % (module_root, function_name, function_name)
+    arguments_json = json.dumps(arguments, separators=(',', ':'))
+    return '%s -c %s %s' % (
+        shlex.quote(str(python_binary)),
+        shlex.quote(script),
+        shlex.quote(arguments_json),
+    )
 
 
 def cleanup_wordpress_install_path(document_root, install_path,
