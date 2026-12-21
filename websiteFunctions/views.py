@@ -2221,6 +2221,14 @@ def get_terminal_jwt(request):
         ssh_user = website.externalApp
         if not ssh_user:
             return JsonResponse({'status': 0, 'error_message': 'SSH user not configured for this website.'})
+        import os
+        import pwd
+        try:
+            account = pwd.getpwnam(ssh_user)
+        except KeyError:
+            return JsonResponse({'status': 0, 'error_message': 'Website system account missing. Check the site mapping.'})
+        if account.pw_uid == 0 or os.path.basename(account.pw_shell) in ('nologin', 'false'):
+            return JsonResponse({'status': 0, 'error_message': 'Shell access is disabled for this account. Ask the administrator to review the website user and login shell.'})
         from datetime import datetime, timedelta, timezone
         import jwt as pyjwt
         jwt_secret = get_terminal_jwt_secret(create_if_missing=True)

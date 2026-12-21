@@ -131,7 +131,9 @@
         return '';
     }
 
+    var generation = 0;
     function disconnect(message) {
+        generation++;
         connecting = false;
         connectButton.disabled = false;
         disconnectButton.disabled = true;
@@ -145,6 +147,7 @@
 
     connectButton.addEventListener('click', async function () {
         if (connecting || (socket && socket.readyState === WebSocket.OPEN)) return;
+        var attempt = ++generation;
         terminal.clear();
         terminal.writeln('Requesting a short-lived terminal credential...');
         setStatus('Connecting...', '');
@@ -159,6 +162,7 @@
                 body: JSON.stringify({ domain: select.value })
             });
             var result = await response.json();
+            if (attempt !== generation) return;
             if (!response.ok || result.status !== 1 || !result.token || !result.ssh_user) {
                 throw new Error(result.error_message || 'The panel could not authorize this terminal session.');
             }
@@ -167,24 +171,34 @@
             var url = protocol + '//' + window.location.hostname + ':8888/ws?token=' +
                 encodeURIComponent(result.token) + '&ssh_user=' + encodeURIComponent(result.ssh_user);
             socket = new WebSocket(url);
+            var decoder = new TextDecoder();
+            var recent = '';
             socket.binaryType = 'arraybuffer';
 
             socket.onopen = function () {
+                if (attempt !== generation) return;
                 connecting = false;
                 connectButton.disabled = true;
                 disconnectButton.disabled = false;
-                setStatus('Connected to ' + select.value, 'connected');
-                terminal.writeln('\r\nConnected. Commands run with the selected website account.\r\n');
+                setStatus('Transport open. Waiting for shell output...', '');
+                terminal.writeln('\r\nTransport connected. Waiting for website account.\r\n');
                 if (fitAddon) fitAddon.fit();
             };
             socket.onmessage = function (event) {
-                if (event.data instanceof ArrayBuffer) {
-                    terminal.write(new TextDecoder().decode(new Uint8Array(event.data)));
-                } else if (typeof event.data === 'string') {
-                    terminal.write(event.data);
+                if (attempt !== generation) return;
+                var chunk = event.data instanceof ArrayBuffer ?
+                    decoder.decode(new Uint8Array(event.data), {stream: true}) : String(event.data);
+                terminal.write(chunk);
+                recent = (recent + chunk).slice(-4096);
+                if (/This account is currently not available\./i.test(recent)) {
+                    disconnect();
+                    setStatus('Shell unavailable. Check the website account login shell.', 'error');
+                    return;
                 }
+                setStatus('Receiving terminal output from ' + select.value, 'connected');
             };
             socket.onerror = function () {
+                if (attempt !== generation) return;
                 connecting = false;
                 connectButton.disabled = false;
                 disconnectButton.disabled = true;
@@ -192,12 +206,14 @@
                 terminal.writeln('\r\n\x1b[31mConnection failed. Check the server terminal service and hostname SSL.\x1b[0m\r\n');
             };
             socket.onclose = function () {
+                if (attempt !== generation) return;
                 connecting = false;
                 connectButton.disabled = false;
                 disconnectButton.disabled = true;
                 if (status.dataset.state !== 'error') setStatus('Disconnected.', '');
             };
         } catch (error) {
+            if (attempt !== generation) return;
             connecting = false;
             connectButton.disabled = false;
             disconnectButton.disabled = true;

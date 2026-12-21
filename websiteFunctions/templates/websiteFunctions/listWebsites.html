@@ -681,6 +681,34 @@
                     </div>
                 </div>
 
+                {% if projects %}
+                <details class="search-section" ng-non-bindable style="display:block">
+                    <summary style="cursor:pointer"><strong>{% trans "Project inventory" %}</strong>
+                        · {{ projects.managed|length }} {% trans "registered entries" %}
+                        · {{ projects.candidates|length }} {% trans "unverified sources" %}
+                    </summary>
+                    <p>{% trans "Read only. Reload to refresh. Registration does not identify who created a project. Configuration names and project folders may overlap or be inactive." %}</p>
+                    {% if projects.skipped %}<p role="alert">{% trans "Incomplete scan" %} — {{ projects.skipped|join:", " }}</p>{% endif %}
+                    <div style="max-height:24rem;overflow:auto" tabindex="0">
+                        <table class="table">
+                            <thead><tr><th>{% trans "Name" %}</th><th>{% trans "Type" %}</th><th>{% trans "Parent or source" %}</th></tr></thead>
+                            <tbody>
+                            {% for name, kind, parent in projects.managed %}
+                                <tr><td>{{ name }}</td><td>{{ kind }}</td><td>{{ parent }}</td></tr>
+                            {% endfor %}
+                            {% if projects.candidates %}
+                                <tr><th colspan="3">{% trans "Unverified sources outside the registry" %}</th></tr>
+                            {% for name, kind, source in projects.candidates %}
+                                <tr><td>{{ name }}</td><td>{{ kind }}</td><td>{{ source }}</td></tr>
+                            {% endfor %}
+                            {% endif %}
+                            </tbody>
+                        </table>
+                    </div>
+                </details>
+                {% elif inventory_error %}
+                <p role="alert">{% trans "Project inventory unavailable. Check panel logs." %}</p>
+                {% endif %}
                 <!-- Search Section -->
                 <div class="search-section">
                     <div class="search-row">
@@ -926,10 +954,11 @@
 
                 <!-- Pagination -->
                 <div class="pagination-section">
-                    <select ng-model="currentPage" 
+                    <select aria-label="{% trans 'Website page' %}" ng-model="currentPage" 
                             class="form-control pagination-select" 
                             ng-change="getFurtherWebsitesFromDB()">
-                        <option ng-repeat="page in pagination" value="{$ $index + 1 $}">Page {$ $index + 1 $}</option>
+                        <option value="" disabled>{% trans "Choose page" %}</option>
+                        <option ng-repeat="page in pagination" value="{$ $index + 1 $}">{% trans "Page" %} {$ $index + 1 $}</option>
                     </select>
                 </div>
             </div>
