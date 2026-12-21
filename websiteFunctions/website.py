@@ -851,8 +851,16 @@ class WebsiteManager:
     def listWebsites(self, request=None, userID=None, data=None):
         currentACL = ACLManager.loadedACL(userID)
         pagination = self.websitePagination(currentACL, userID)
-        proc = httpProc(request, 'websiteFunctions/listWebsites.html',
-                        {"pagination": pagination})
+        context = {"pagination": pagination}
+        if currentACL.get('admin') == 1:
+            from .project_inventory import inventory
+            try:
+                context['projects'] = inventory()
+            except Exception:
+                import logging
+                logging.getLogger(__name__).exception('Project inventory unavailable')
+                context['inventory_error'] = True
+        proc = httpProc(request, 'websiteFunctions/listWebsites.html', context)
         return proc.render()
 
     def listChildDomains(self, request=None, userID=None, data=None):
